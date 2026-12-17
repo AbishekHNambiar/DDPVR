@@ -3,9 +3,9 @@ import re
 import requests
 from playwright.sync_api import sync_playwright
 
-TARGET_DATE = "20261222"  # Tue, Dec 22, 2026
-TARGET_DATE_LABEL = "22 Dec"
-PVR_DAY_REGEX = r"\b22\s+tue\b|\btue\s+22\b"
+TARGET_DATE = "20261221"  # Mon, Dec 21, 2026
+TARGET_DATE_LABEL = "21 Dec"
+PVR_DAY_REGEX = r"\b21\s+mon\b|\bmon\s+21\b"
 
 BMS_URL = f"https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{TARGET_DATE}"
 PVR_URL = "https://www.pvrcinemas.com/cinemasessions/Chennai/PVR-Palazzo-The-Nexus-Vijaya-Mall/388"
@@ -24,7 +24,7 @@ def send_alert(title: str, message: str):
 
 def is_doomsday_english_live(body_text: str) -> bool:
     """
-    Checks if 'english' appears closely after 'avengers' (within ~120 chars),
+    Checks if 'english' appears closely after 'avengers' (within ~4 lines),
     so Dune's 'English' label or another movie won't cause a false alarm.
     """
     matches = re.finditer(r"avengers[^\n]*(?:\n[^\n]*){0,4}", body_text)
