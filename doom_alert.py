@@ -3,15 +3,13 @@ import re
 import requests
 from playwright.sync_api import sync_playwright
 
-BMS_URL = "https://in.bookmyshow.com/cinemas/CHEN/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/20261221"
-PVR_URL = "https://www.pvrcinemas.com/cinemasessions/Chennai/PVR-Palazzo-The-Nexus-Vijaya-Mall/388"
-TARGET_DATE = "20261221"
-NTFY_TOPIC = os.environ["NTFY_TOPIC"]
+TARGET_DATE = "20261222"  # Tue, Dec 22, 2026
+TARGET_DATE_LABEL = "22 Dec"
+PVR_DAY_REGEX = r"\b22\s+tue\b|\btue\s+22\b"
 
-MOVIES = [
-    {"title": "Avengers: Doomsday", "keyword": "avengers"},
-    {"title": "Dune", "keyword": "dune"},
-]
+BMS_URL = f"https://in.bookmyshow.com/cinemas/chennai/pvr-palazzo-the-nexus-vijaya-mall/buytickets/PVPZ/{TARGET_DATE}"
+PVR_URL = "https://www.pvrcinemas.com/cinemasessions/Chennai/PVR-Palazzo-The-Nexus-Vijaya-Mall/388"
+NTFY_TOPIC = os.environ["NTFY_TOPIC"]
 
 
 def send_alert(title: str, message: str):
@@ -24,6 +22,19 @@ def send_alert(title: str, message: str):
     print(f"ntfy alert status ({title}): {resp.status_code}")
 
 
+def is_doomsday_english_live(body_text: str) -> bool:
+    """
+    Checks if 'english' appears closely after 'avengers' (within ~120 chars),
+    so Dune's 'English' label or another movie won't cause a false alarm.
+    """
+    matches = re.finditer(r"avengers[^\n]*(?:\n[^\n]*){0,4}", body_text)
+    for m in matches:
+        snippet = m.group(0)
+        if re.search(r"\benglish\b", snippet):
+            return True
+    return False
+
+
 def get_bms_text(context) -> str:
     page = context.new_page()
     try:
@@ -34,7 +45,10 @@ def get_bms_text(context) -> str:
             return ""
 
         body_text = page.inner_text("body").lower()
-        date_is_live = "21\ndec" in body_text or "21 dec" in body_text
+        date_is_live = (
+            TARGET_DATE_LABEL.lower().replace(" ", "\n") in body_text
+            or TARGET_DATE_LABEL.lower() in body_text
+        )
         return body_text if date_is_live else ""
     except Exception as e:
         print(f"BMS check error: {e}")
@@ -50,14 +64,14 @@ def get_pvr_text(context) -> str:
         page.wait_for_timeout(5000)
 
         body_text = page.inner_text("body").lower()
-        if not re.search(r"\b21\s+mon\b|\bmon\s+21\b", body_text):
+        if not re.search(PVR_DAY_REGEX, body_text):
             return ""
 
-        dec21_tab = page.locator("div, button, li, a").filter(
-            has_text=re.compile(r"^\s*(dec\s*)?21\s*mon\s*$", re.I)
+        tab = page.locator("div, button, li, a").filter(
+            has_text=re.compile(rf"^\s*(dec\s*)?{PVR_DAY_REGEX}\s*$", re.I)
         ).first
-        if dec21_tab.count() > 0:
-            dec21_tab.click()
+        if tab.count() > 0:
+            tab.click()
             page.wait_for_timeout(3000)
             body_text = page.inner_text("body").lower()
 
@@ -86,20 +100,16 @@ if __name__ == "__main__":
         finally:
             browser.close()
 
-    for movie in MOVIES:
-        title = movie["title"]
-        keyword = movie["keyword"]
+    if bms_text and is_doomsday_english_live(bms_text):
+        msg = f"🎟️ Avengers: Doomsday (ENGLISH) is open on BookMyShow ({TARGET_DATE_LABEL})!\n{BMS_URL}"
+        print(msg)
+        send_alert("Doomsday ENGLISH Open! (BMS)", msg)
+    else:
+        print(f"BMS [Avengers: Doomsday - English - {TARGET_DATE_LABEL}]: Not open yet.")
 
-        if bms_text and keyword in bms_text:
-            msg = f"🎟️ {title} booking is open on BookMyShow (Dec 21)!\n{BMS_URL}"
-            print(msg)
-            send_alert(f"{title} Booking is Open! (BMS)", msg)
-        else:
-            print(f"BMS [{title}]: Not open yet.")
-
-        if pvr_text and keyword in pvr_text:
-            msg = f"🎟️ {title} booking is open on PVR Cinemas (Dec 21)!\n{PVR_URL}"
-            print(msg)
-            send_alert(f"{title} Booking is Open! (PVR)", msg)
-        else:
-            print(f"PVR [{title}]: Not open yet.")
+    if pvr_text and is_doomsday_english_live(pvr_text):
+        msg = f"🎟️ Avengers: Doomsday (ENGLISH) is open on PVR Cinemas ({TARGET_DATE_LABEL})!\n{PVR_URL}"
+        print(msg)
+        send_alert("Doomsday ENGLISH Open! (PVR)", msg)
+    else:
+        print(f"PVR [Avengers: Doomsday - English - {TARGET_DATE_LABEL}]: Not open yet.")
