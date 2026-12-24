@@ -60,3 +60,49 @@ def check_pvr(context) -> bool:
             return False
 
         # Click the 1 Fri tab (matches "1 Fri", "01 Fri", "Jan 1 Fri", etc.)
+        tab = page.locator("div, button, li, a").filter(
+            has_text=re.compile(rf"^\s*(jan\s*)?{PVR_DAY_REGEX}\s*$", re.I)
+        ).first
+        if tab.count() > 0:
+            tab.click()
+            page.wait_for_timeout(3000)
+            body_text = page.inner_text("body").lower()
+
+        return MOVIE_KEYWORD in body_text
+    except Exception as e:
+        print(f"PVR check error: {e}")
+        return False
+    finally:
+        page.close()
+
+
+if __name__ == "__main__":
+    # send_alert("Test Ping", "Dune monitor test from GitHub!")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            user_agent=(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/128.0.0.0 Safari/537.36"
+            )
+        )
+        try:
+            bms_live = check_bms(context)
+            pvr_live = check_pvr(context)
+        finally:
+            browser.close()
+
+    if bms_live:
+        msg = f"🎟️ {MOVIE_TITLE} booking is open on BookMyShow ({TARGET_DATE_LABEL})!\n{BMS_URL}"
+        print(msg)
+        send_alert(f"{MOVIE_TITLE} Open! (BMS)", msg)
+    else:
+        print(f"BMS [{MOVIE_TITLE} - {TARGET_DATE_LABEL}]: Not open yet.")
+
+    if pvr_live:
+        msg = f"🎟️ {MOVIE_TITLE} booking is open on PVR Cinemas ({TARGET_DATE_LABEL})!\n{PVR_URL}"
+        print(msg)
+        send_alert(f"{MOVIE_TITLE} Open! (PVR)", msg)
+    else:
+        print(f"PVR [{MOVIE_TITLE} - {TARGET_DATE_LABEL}]: Not open yet.")
